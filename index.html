@@ -1,0 +1,95 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AL">
+<link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><title>AL</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--fg:#111;--mut:#777;--acc:#0a7aff}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f2;--mut:#999}}
+*{box-sizing:border-box}body{margin:0;font:16px -apple-system,sans-serif;background:var(--bg);color:var(--fg);padding:calc(env(safe-area-inset-top) + 12px) 14px 90px}
+h2{font-size:13px;color:var(--mut);text-transform:uppercase;margin:18px 4px 8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid button{background:var(--card);border:0;border-radius:16px;padding:14px 4px;color:var(--fg);font:13px -apple-system,sans-serif}
+.grid span{display:block;font-size:34px;margin-bottom:4px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);padding:8px 0 calc(env(safe-area-inset-bottom) + 8px)}
+nav button{flex:1;background:none;border:0;color:var(--mut);font-size:14px;padding:8px}nav .on{color:var(--acc);font-weight:600}
+.card{background:var(--card);border-radius:14px;padding:4px 14px;margin-bottom:10px;overflow-x:auto}
+.row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #8883}.row:last-child{border:0}
+.tap{cursor:pointer}.mut{color:var(--mut)}b.neg{color:#e5484d}b.pos{color:#30a46c}
+summary{display:flex;justify-content:space-between;padding:10px 0}
+.head{display:flex;justify-content:space-between;align-items:center}.head button{font-size:22px;background:none;border:0;color:var(--acc);padding:6px 16px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:8px 2px;border-bottom:1px solid #8883;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+#pop{position:fixed;inset:0;background:#0007;display:none;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 40px) 16px}
+#pop.on{display:flex}form{background:var(--card);border-radius:20px;padding:18px;width:100%;max-width:360px}
+form input,form select{width:100%;font-size:16px;padding:10px;margin-top:10px;border-radius:10px;border:1px solid #8886;background:var(--bg);color:var(--fg)}
+#amt{font-size:34px;text-align:center}.btns{display:flex;gap:8px;margin-top:12px}
+.btn{flex:1;font-size:17px;padding:12px;border:0;border-radius:12px;background:#8883;color:var(--fg)}.btn.main{background:var(--acc);color:#fff}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:100px;background:#333;color:#fff;padding:10px 16px;border-radius:20px;display:none;white-space:nowrap}
+</style></head><body>
+<main id="view"></main>
+<nav><button data-v="add">Erfassen</button><button data-v="month">Monat</button><button data-v="year">Jahr</button><button data-v="more">Mehr</button></nav>
+<div id="pop"><form id="f"><div id="title" style="font-size:20px;text-align:center"></div>
+<input id="amt" inputmode="decimal" placeholder="0,00" autocomplete="off"><input id="date" type="date"><select id="cat"></select>
+<div class="btns"><button type="button" class="btn" id="cancel">Abbrechen</button><button class="btn main">Speichern</button></div>
+<div class="btns" id="delrow"><button type="button" class="btn" id="del" style="color:#e5484d">Eintrag löschen</button></div></form></div>
+<div id="toast"></div>
+<script>
+const GROUPS=[["Ausgaben","out",[["billa","🛒","Billa"],["interspar","🛍️","Interspar"],["hofer","🥦","Hofer"],["penny","🪙","Penny"],["lidl","🧺","Lidl"],["drogerie","🧴","Drogerien"],["action","🧰","Action"],["essen","🍔","Sonst. Essen"],["ausflug","🏞️","Ausflüge"],["tanken","⛽","Tanken"],["nikotin","🚬","Nikotin"],["sonstige","📦","Sonstiges"],["gross","🏷️","Große Anschaffungen"]]],
+["Einnahmen","in",[["lohn","💶","Lohn"],["mietanteil","🏠","Mietanteil"],["einnahme","➕","Sonst. Einnahmen"]]],
+["Monatliches","fix",[["fixkosten","📅","Fixkosten"],["sonstaus","➖","Sonst. Ausgaben"],["anlage","📈","Anlage"]]]];
+const CAT={};GROUPS.forEach(([g,t,l])=>l.forEach(([id,i,n])=>CAT[id]={i,n,t}));
+const MON="Jänner Februar März April Mai Juni Juli August September Oktober November Dezember".split(" ");
+const $=s=>document.querySelector(s),KEY="al-v1";
+let E=[];try{E=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const now=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let view="add",ym=now().slice(0,7),edit=null;
+const eur=c=>(c/100).toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2});
+const sum=(l,f)=>l.reduce((s,e)=>f(e)?s+e.a:s,0);
+function totals(l){const shop=sum(l,e=>CAT[e.c].t=="out"),inc=sum(l,e=>CAT[e.c].t=="in"),fix=sum(l,e=>e.c=="fixkosten"),oth=sum(l,e=>e.c=="sonstaus"),inv=sum(l,e=>e.c=="anlage");
+ return{shop,inc,fix,oth,inv,out:shop+fix+oth,res:inc-shop-fix-oth}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(E))}catch(e){alert("Speichern fehlgeschlagen!")}}
+const line=(a,b,x="")=>`<div class="row" ${x}><span>${a}</span><span>${b}</span></div>`;
+const res=v=>`<b class="${v<0?"neg":"pos"}">${eur(v)}</b>`;
+const catSums=l=>Object.keys(CAT).filter(c=>CAT[c].t=="out").map(c=>[c,sum(l,e=>e.c==c)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).map(([c,v])=>line(CAT[c].i+" "+CAT[c].n,eur(v))).join("")||line("Noch nichts","");
+function head(t){return`<div class="head"><button data-s="-1">‹</button><b>${t}</b><button data-s="1">›</button></div>`}
+function render(){
+ document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==view));
+ let h="";
+ if(view=="add"){const t=now();h=`<div class="card">${line("Heute ausgegeben",eur(sum(E,e=>e.d==t&&CAT[e.c].t=="out"))+" €")}${line("Einkäufe diesen Monat",eur(sum(E,e=>e.d.startsWith(t.slice(0,7))&&CAT[e.c].t=="out"))+" €")}</div>`;
+  GROUPS.forEach(([g,_,l])=>h+=`<h2>${g}</h2><div class="grid">${l.map(([id,i,n])=>`<button data-c="${id}"><span>${i}</span>${n}</button>`).join("")}</div>`)}
+ if(view=="month"){const l=E.filter(e=>e.d.startsWith(ym)),t=totals(l);
+  h=head(MON[+ym.slice(5)-1]+" "+ym.slice(0,4));
+  h+=`<div class="card">${line("Einnahmen",eur(t.inc))}${line("Einkäufe",eur(t.shop))}${line("Fixkosten",eur(t.fix))}${line("Sonst. Ausgaben",eur(t.oth))}${line("<b>Ergebnis</b>",res(t.res))}${line("Anlage",eur(t.inv))}${line("Ergebnis nach Anlage",res(t.res-t.inv))}</div>`;
+  h+=`<h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div><h2>Tag für Tag (antippen)</h2>`;
+  [...new Set(l.map(e=>e.d))].sort().reverse().forEach(d=>{const x=l.filter(e=>e.d==d);
+   h+=`<details class="card" data-d="${d}"><summary><span>${d.slice(8)}.${d.slice(5,7)}.</span><b>${eur(sum(x,e=>CAT[e.c].t=="out"))}</b></summary>${x.map(e=>line(CAT[e.c].i+" "+CAT[e.c].n,(CAT[e.c].t=="in"?"+":"")+eur(e.a),`data-e="${e.id}" class="row tap"`).replace('class="row" ','')).join("")}</details>`})}
+ if(view=="year"){const y=ym.slice(0,4),l=E.filter(e=>e.d.startsWith(y)),t=totals(l);
+  h=head(y)+`<div class="card"><table><tr><th>Monat</th><th>Einnahmen</th><th>Ausgaben</th><th>Ergebnis</th></tr>`;
+  MON.forEach((m,i)=>{const x=l.filter(e=>+e.d.slice(5,7)==i+1);if(x.length){const s=totals(x);h+=`<tr><td>${m}</td><td>${eur(s.inc)}</td><td>${eur(s.out)}</td><td>${res(s.res)}</td></tr>`}});
+  h+=`<tr><th>Summe</th><th>${eur(t.inc)}</th><th>${eur(t.out)}</th><th>${res(t.res)}</th></tr></table></div><h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div>`}
+ if(view=="more")h=`<h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div>`;
+ $("#view").innerHTML=h}
+function open_(cat,e){edit=e||null;$("#title").textContent=e?"Eintrag ändern":CAT[cat].i+" "+CAT[cat].n;
+ $("#amt").value=e?eur(e.a).replace(/\./g,""):"";$("#date").value=e?e.d:now();
+ $("#cat").innerHTML=Object.entries(CAT).map(([k,v])=>`<option value="${k}">${v.i} ${v.n}</option>`).join("");$("#cat").value=cat;
+ $("#cat").style.display=$("#delrow").style.display=e?"":"none";$("#pop").classList.add("on");$("#amt").focus()}
+const close_=()=>{document.activeElement.blur();$("#pop").classList.remove("on")};
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",1800)}
+document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data-c],[data-s],[data-e],#exp");if(!b)return;
+ if(b.dataset.v){view=b.dataset.v;render();scrollTo(0,0)}
+ else if(b.dataset.c)open_(b.dataset.c);
+ else if(b.dataset.e){const e=E.find(x=>x.id==b.dataset.e);open_(e.c,e)}
+ else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(view=="year")y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
+ else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E})],"al-backup-"+now()+".json",{type:"application/json"});
+  if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}});
+document.addEventListener("change",async ev=>{if(ev.target.id!="imp"||!ev.target.files[0])return;
+ try{const d=JSON.parse(await ev.target.files[0].text());const ok=d.entries.filter(e=>CAT[e.c]&&/^\d{4}-\d\d-\d\d$/.test(e.d)&&Number.isInteger(e.a)&&/^[\w-]+$/.test(e.id));
+  const m=new Map(E.map(e=>[e.id,e]));ok.forEach(e=>m.set(e.id,{id:e.id,d:e.d,c:e.c,a:e.a}));E=[...m.values()];save();render();toast(ok.length+" Einträge importiert")}catch(e){alert("Datei konnte nicht gelesen werden.")}});
+$("#f").onsubmit=ev=>{ev.preventDefault();let s=$("#amt").value.trim();if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");
+ const a=Math.round(Number(s)*100),d=$("#date").value;if(!(a>0)||!d){toast("Bitte Betrag eingeben");return}
+ if(edit)Object.assign(edit,{a,d,c:$("#cat").value});else E.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),d,c:$("#cat").value,a});
+ save();close_();render();toast("Gespeichert: "+eur(a)+" €")};
+$("#cancel").onclick=close_;
+$("#del").onclick=()=>{if(confirm("Eintrag löschen?")){E=E.filter(e=>e!==edit);save();close_();render()}};
+navigator.storage?.persist?.();if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+render();
+</script></body></html>
