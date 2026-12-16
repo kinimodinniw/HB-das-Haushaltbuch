@@ -16,7 +16,7 @@ nav button{flex:1;background:none;border:0;color:var(--mut);font-size:14px;paddi
 .row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #8883}.row:last-child{border:0}
 .tap{cursor:pointer;touch-action:pan-y;position:relative;background:var(--card)}.tap.del{background:#e5484d;color:#fff}#fav{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#fav:empty{display:none}#fav small{width:100%;color:var(--mut)}#fav button{flex:1;font-size:17px;padding:10px;border:0;border-radius:10px;background:#8883;color:var(--fg)}#toast button{background:none;border:0;color:#6cb4ff;font-size:16px;margin-left:12px}.mut{color:var(--mut)}b.neg{color:#e5484d}b.pos{color:#30a46c}
 summary{display:flex;justify-content:space-between;padding:10px 0}
-.head{display:flex;justify-content:space-between;align-items:center}.head button{font-size:22px;background:none;border:0;color:var(--acc);padding:6px 16px}
+.head{display:flex;justify-content:space-between;align-items:center}.head{margin-bottom:10px}.head b{font-size:20px}.head button{font-size:34px;line-height:1;background:var(--card);border:0;border-radius:14px;color:var(--acc);width:72px;height:52px}#view{min-height:75vh}.wide td:first-child,.wide th:first-child{position:sticky;left:0;background:var(--card)}.wide td,.wide th{padding:8px 6px}.card input,.card select{width:100%;font-size:16px;padding:10px;margin:8px 0 0;border-radius:10px;border:1px solid #8886;background:var(--bg);color:var(--fg)}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:8px 2px;border-bottom:1px solid #8883;white-space:nowrap}td:first-child,th:first-child{text-align:left}
 #pop{position:fixed;inset:0;background:#0007;display:none;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 40px) 16px}
 #pop.on{display:flex}form{background:var(--card);border-radius:20px;padding:18px;width:100%;max-width:360px}
@@ -26,9 +26,9 @@ form input,form select{width:100%;font-size:16px;padding:10px;margin-top:10px;bo
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:100px;background:#333;color:#fff;padding:10px 16px;border-radius:20px;display:none;white-space:nowrap}
 </style></head><body>
 <main id="view"></main>
-<nav><button data-v="add">Erfassen</button><button data-v="month">Monat</button><button data-v="year">Jahr</button><button data-v="more">Mehr</button></nav>
+<nav><button data-v="add">Erfassen</button><button data-v="month">Monat</button><button data-v="year">Jahr</button><button data-v="save">Sparen</button><button data-v="more">Mehr</button></nav>
 <div id="pop"><form id="f"><div id="title" style="font-size:20px;text-align:center"></div>
-<input id="amt" inputmode="decimal" placeholder="0,00" autocomplete="off"><div id="fav"></div><input id="date" type="date"><select id="cat"></select>
+<input id="amt" inputmode="decimal" placeholder="0,00" autocomplete="off"><div id="fav"></div><input id="note" placeholder="Art, z. B. Sparbuch" list="arten" maxlength="40"><datalist id="arten"></datalist><input id="date" type="date"><select id="cat"></select>
 <div class="btns"><button type="button" class="btn" id="cancel">Abbrechen</button><button class="btn main">Speichern</button></div>
 <div class="btns" id="delrow"><button type="button" class="btn" id="del" style="color:#e5484d">Eintrag löschen</button></div></form></div>
 <div id="toast"></div>
@@ -36,7 +36,16 @@ form input,form select{width:100%;font-size:16px;padding:10px;margin-top:10px;bo
 const GROUPS=[["Ausgaben","out",[["billa","🛒","Billa"],["interspar","🛍️","Interspar"],["hofer","🥦","Hofer"],["penny","🪙","Penny"],["lidl","🧺","Lidl"],["drogerie","🧴","Drogerien"],["action","🧰","Action"],["essen","🍔","Sonst. Essen"],["ausflug","🏞️","Ausflüge"],["tanken","⛽","Tanken"],["nikotin","🚬","Nikotin"],["sonstige","📦","Sonstiges"],["gross","🏷️","Große Anschaffungen"]]],
 ["Einnahmen","in",[["lohn","💶","Lohn"],["mietanteil","🏠","Mietanteil"],["einnahme","➕","Sonst. Einnahmen"]]],
 ["Monatliches","fix",[["fixkosten","📅","Fixkosten"],["sonstaus","➖","Sonst. Ausgaben"],["anlage","📈","Anlage"]]]];
-const CAT={};GROUPS.forEach(([g,t,l])=>l.forEach(([id,i,n])=>CAT[id]={i,n,t}));
+const BASE=GROUPS.map(([g,t,l])=>[g,t,l.slice()]),CKEY="al-cat",FIXED=["fixkosten","sonstaus","anlage"];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const okCat=c=>c&&/^u-[a-z0-9]+$/.test(c.id)&&typeof c.n=="string"&&typeof c.i=="string"&&(c.t=="in"||c.t=="out");
+let CFG={custom:[],hidden:[]};
+function readCfg(o){return{custom:(Array.isArray(o?.custom)?o.custom:[]).filter(okCat),hidden:(Array.isArray(o?.hidden)?o.hidden:[]).filter(x=>typeof x=="string"&&!FIXED.includes(x))}}
+try{CFG=readCfg(JSON.parse(localStorage.getItem(CKEY)))}catch(e){}
+let CAT={};
+function rebuild(){CAT={};BASE.forEach(([g,t,l],k)=>{const all=[...l,...CFG.custom.filter(c=>t!="fix"&&c.t==t).map(c=>[c.id,esc(c.i),esc(c.n)])];all.forEach(([id,i,n])=>CAT[id]={i,n,t});GROUPS[k]=[g,t,all.filter(x=>!CFG.hidden.includes(x[0]))]})}
+function saveCfg(){rebuild();try{localStorage.setItem(CKEY,JSON.stringify(CFG))}catch(e){alert("Speichern fehlgeschlagen!")}}
+rebuild();
 const MON="Jänner Februar März April Mai Juni Juli August September Oktober November Dezember".split(" ");
 const $=s=>document.querySelector(s),KEY="al-v1",IKEY="al-img";
 const ART={"ausflug": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#8fd0f5\"/><circle cx=\"48\" cy=\"15\" r=\"7\" fill=\"#ffd34d\"/><path d=\"M0 50L22 20L40 50Z\" fill=\"#4b7f6b\"/><path d=\"M18 52L42 26L64 52Z\" fill=\"#2f5d50\"/><path d=\"M16 29L22 20L28 29L22 27Z\" fill=\"#fff\"/><path d=\"M0 46Q32 38 64 50V64H0Z\" fill=\"#7cbf5a\"/><path d=\"M26 64Q42 56 30 50\" fill=\"none\" stroke=\"#f2e2b0\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "nikotin": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#3b3f55\"/><rect x=\"8\" y=\"40\" width=\"48\" height=\"8\" rx=\"2\" fill=\"#f4f1ea\"/><rect x=\"8\" y=\"40\" width=\"13\" height=\"8\" rx=\"2\" fill=\"#d8964f\"/><rect x=\"52\" y=\"40\" width=\"4\" height=\"8\" rx=\"1\" fill=\"#ff6a3d\"/><path d=\"M54 34C46 28 60 22 50 14\" fill=\"none\" stroke=\"#c9cde0\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M44 34C38 28 48 24 40 18\" fill=\"none\" stroke=\"#8f94ad\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "essen": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#ffb35c\"/><circle cx=\"32\" cy=\"34\" r=\"23\" fill=\"#fff\"/><circle cx=\"32\" cy=\"34\" r=\"17\" fill=\"#f3efe6\"/><circle cx=\"27\" cy=\"31\" r=\"8\" fill=\"#e2553f\"/><circle cx=\"39\" cy=\"36\" r=\"7\" fill=\"#6aaa4f\"/><circle cx=\"30\" cy=\"42\" r=\"5\" fill=\"#f2c14e\"/><path d=\"M7 14V50M3 14V23Q7 28 11 23V14\" fill=\"none\" stroke=\"#5a3b24\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M57 14V50M57 14Q50 22 57 32\" fill=\"none\" stroke=\"#5a3b24\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "tanken": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#e8edf2\"/><rect x=\"14\" y=\"12\" width=\"26\" height=\"42\" rx=\"4\" fill=\"#d64541\"/><rect x=\"19\" y=\"18\" width=\"16\" height=\"12\" rx=\"2\" fill=\"#bfe3f5\"/><rect x=\"10\" y=\"52\" width=\"34\" height=\"5\" rx=\"2\" fill=\"#444\"/><path d=\"M40 30H45Q48 30 48 34V44Q48 48 52 48T55 43V24L48 17\" fill=\"none\" stroke=\"#444\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "drogerie": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#c9ecea\"/><rect x=\"14\" y=\"26\" width=\"18\" height=\"30\" rx=\"6\" fill=\"#2a9d8f\"/><rect x=\"19\" y=\"18\" width=\"8\" height=\"9\" rx=\"0\" fill=\"#1d6f66\"/><path d=\"M23 18V13H31\" fill=\"none\" stroke=\"#1d6f66\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"36\" y=\"34\" width=\"15\" height=\"22\" rx=\"5\" fill=\"#f28ca6\"/><rect x=\"39\" y=\"28\" width=\"9\" height=\"7\" rx=\"2\" fill=\"#c75c78\"/><circle cx=\"45\" cy=\"16\" r=\"5\" fill=\"#fff\"/><circle cx=\"53\" cy=\"24\" r=\"3\" fill=\"#fff\"/></svg>", "sonstige": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#f1e3c8\"/><path d=\"M12 24L32 15L52 24L32 33Z\" fill=\"#e0b06a\"/><path d=\"M12 24L32 33V54L12 45Z\" fill=\"#c48a45\"/><path d=\"M52 24L32 33V54L52 45Z\" fill=\"#a86f30\"/><path d=\"M22 19.5L42 28.5V36\" fill=\"none\" stroke=\"#f6dfb0\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "gross": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#2f4b7c\"/><path d=\"M8 40L14 29L22 22H42L52 31L58 34V44H8Z\" fill=\"#ffc857\"/><path d=\"M23 25H31V31H18ZM34 25H41L48 31H34Z\" fill=\"#cfe8ff\"/><circle cx=\"19\" cy=\"45\" r=\"7\" fill=\"#1c1c1e\"/><circle cx=\"47\" cy=\"45\" r=\"7\" fill=\"#1c1c1e\"/><circle cx=\"19\" cy=\"45\" r=\"3\" fill=\"#ddd\"/><circle cx=\"47\" cy=\"45\" r=\"3\" fill=\"#ddd\"/></svg>", "lohn": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#d8f0d2\"/><rect x=\"8\" y=\"18\" width=\"48\" height=\"28\" rx=\"4\" fill=\"#4f9d5d\"/><rect x=\"12\" y=\"22\" width=\"40\" height=\"20\" rx=\"3\" fill=\"#7cc487\"/><circle cx=\"32\" cy=\"32\" r=\"8\" fill=\"#e9f7e6\"/><path d=\"M36 28Q28 25 28 32T36 36M25 31H33M25 34H32\" fill=\"none\" stroke=\"#2f6b3a\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "mietanteil": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#bfe0ff\"/><path d=\"M8 32L32 12L56 32Z\" fill=\"#c8553d\"/><rect x=\"14\" y=\"30\" width=\"36\" height=\"24\" rx=\"0\" fill=\"#fff1d6\"/><rect x=\"27\" y=\"39\" width=\"10\" height=\"15\" rx=\"2\" fill=\"#8a5a3b\"/><rect x=\"18\" y=\"36\" width=\"7\" height=\"7\" rx=\"0\" fill=\"#6fb1e8\"/><rect x=\"39\" y=\"36\" width=\"7\" height=\"7\" rx=\"0\" fill=\"#6fb1e8\"/><rect x=\"0\" y=\"54\" width=\"64\" height=\"10\" rx=\"0\" fill=\"#7cbf5a\"/></svg>", "einnahme": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#fde9a9\"/><circle cx=\"27\" cy=\"39\" r=\"16\" fill=\"#d99a1f\"/><circle cx=\"27\" cy=\"37\" r=\"16\" fill=\"#f7c33c\"/><circle cx=\"27\" cy=\"37\" r=\"10\" fill=\"#ffd966\"/><circle cx=\"45\" cy=\"20\" r=\"12\" fill=\"#30a46c\"/><path d=\"M45 14V26M39 20H51\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "fixkosten": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#e4dcf7\"/><rect x=\"12\" y=\"14\" width=\"40\" height=\"40\" rx=\"5\" fill=\"#fff\"/><rect x=\"12\" y=\"14\" width=\"40\" height=\"12\" rx=\"5\" fill=\"#7a5cc7\"/><path d=\"M22 10V18M42 10V18\" fill=\"none\" stroke=\"#4b3685\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M22 40L29 47L43 33\" fill=\"none\" stroke=\"#30a46c\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "sonstaus": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#fbd9d9\"/><rect x=\"10\" y=\"22\" width=\"44\" height=\"30\" rx=\"6\" fill=\"#8c4a3c\"/><rect x=\"10\" y=\"22\" width=\"44\" height=\"8\" rx=\"4\" fill=\"#6f372b\"/><rect x=\"36\" y=\"32\" width=\"20\" height=\"11\" rx=\"4\" fill=\"#b66c58\"/><circle cx=\"42\" cy=\"37.5\" r=\"3\" fill=\"#ffd966\"/><circle cx=\"18\" cy=\"15\" r=\"9\" fill=\"#e5484d\"/><path d=\"M13 15H23\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "anlage": "<svg viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" fill=\"#10243e\"/><rect x=\"12\" y=\"40\" width=\"9\" height=\"14\" rx=\"2\" fill=\"#3f7fd6\"/><rect x=\"27\" y=\"32\" width=\"9\" height=\"22\" rx=\"2\" fill=\"#4f9bea\"/><rect x=\"42\" y=\"22\" width=\"9\" height=\"32\" rx=\"2\" fill=\"#6fc0ff\"/><path d=\"M10 32L26 22L36 25L52 11M43 10H53V20\" fill=\"none\" stroke=\"#4ade80\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"};
@@ -74,20 +83,35 @@ function render(){
  if(view=="year"){const y=ym.slice(0,4),l=E.filter(e=>e.d.startsWith(y)),t=totals(l);
   h=head(y)+`<div class="card"><table><tr><th>Monat</th><th>Einnahmen</th><th>Ausgaben</th><th>Ergebnis</th></tr>`;
   MON.forEach((m,i)=>{const x=l.filter(e=>+e.d.slice(5,7)==i+1);if(x.length){const s=totals(x);h+=`<tr><td>${m}</td><td>${eur(s.inc)}</td><td>${eur(s.out)}</td><td>${res(s.res)}</td></tr>`}});
-  h+=`<tr><th>Summe</th><th>${eur(t.inc)}</th><th>${eur(t.out)}</th><th>${res(t.res)}</th></tr></table></div><h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div>`}
- if(view=="more")h=`<h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div><h2>Bilder anpassen</h2><div class="card">${Object.keys(CAT).map(id=>line(`<span class="pi">${pic(id)} ${CAT[id].n}</span>`,`<label class="lnk">Bild wählen<input type="file" accept="image/*" data-img="${id}" hidden></label>${IMG[id]?` <button class="rm" data-rm="${id}">✕</button>`:""}`)).join("")}</div>`;
+  h+=`<tr><th>Summe</th><th>${eur(t.inc)}</th><th>${eur(t.out)}</th><th>${res(t.res)}</th></tr></table></div><h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div>`;
+  const cols=Object.keys(CAT).filter(c=>CAT[c].t!="fix"&&l.some(e=>e.c==c));
+  if(cols.length){const tr=(m,x)=>`<tr><td>${m}</td>${cols.map(c=>`<td>${eur(sum(x,e=>e.c==c))}</td>`).join("")}</tr>`;
+   h+=`<h2>Monate × Kategorien (seitlich schieben)</h2><div class="card"><table class="wide"><tr><th>Monat</th>${cols.map(c=>`<th>${CAT[c].n}</th>`).join("")}</tr>${MON.map((m,i)=>{const x=l.filter(e=>+e.d.slice(5,7)==i+1);return x.length?tr(m,x):""}).join("")}${tr("<b>Summe</b>",l)}</table></div>`}}
+ if(view=="save"){const y=ym.slice(0,4),l=E.filter(e=>e.d.startsWith(y)),t=totals(l),q=t.inc?t.res/t.inc*100:0;
+  const inv=l.filter(e=>e.c=="anlage").sort((a,b)=>a.d.localeCompare(b.d)),arts={};inv.forEach(e=>{const k=e.n||"Ohne Angabe";arts[k]=(arts[k]||0)+e.a});
+  h=head(y)+`<h2>Tatsächlich zur Verfügung</h2><div class="card">${line("Erspartes",res(t.res))}${line("− Anlagen",eur(t.inv))}${line("<b>Verfügbar</b>",res(t.res-t.inv))}</div>`;
+  h+=`<h2>Sparquote</h2><div class="card">${line("Erspartes ÷ Einnahmen",`<b>${q.toLocaleString("de-AT",{maximumFractionDigits:1})} %</b>`)}</div>`;
+  h+=`<h2>Gesamtsummen</h2><div class="card">${line("Einnahmen",eur(t.inc))}${line("Ausgaben",eur(t.out))}${line("Ergebnis",res(t.res))}</div>`;
+  h+=`<h2>Anlagen (antippen · wischen → löscht)</h2><div class="card">${inv.map(e=>`<div class="row tap" data-e="${e.id}"><span>${e.d.slice(8)}.${e.d.slice(5,7)}. ${esc(e.n||"")}</span><span>${eur(e.a)}</span></div>`).join("")||line("Noch nichts","")}${line("<b>Summe</b>",eur(t.inv))}</div>`;
+  if(inv.length)h+=`<h2>Nach Art</h2><div class="card">${Object.entries(arts).map(([k,v])=>line(esc(k),eur(v))).join("")}</div>`;
+  h+=`<div class="btns"><button class="btn main" data-c="anlage">Anlage erfassen</button></div>`}
+ if(view=="more")h=`<h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div><h2>Neue Kategorie</h2><div class="card" style="padding-bottom:12px"><input id="cn" placeholder="Name, z. B. Haustier" maxlength="30"><input id="ci" placeholder="Emoji, z. B. 🐶" maxlength="8"><select id="ct"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select><div class="btns"><button class="btn main" id="cadd">Anlegen</button></div></div>
+<h2>Kategorien löschen</h2><div class="card">${Object.keys(CAT).filter(id=>!FIXED.includes(id)&&!CFG.hidden.includes(id)).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" data-cdel="${id}">Löschen</button>`)).join("")}</div>
+${CFG.hidden.length?`<h2>Gelöschte mit alten Einträgen</h2><div class="card">${CFG.hidden.filter(id=>CAT[id]).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" style="color:var(--acc)" data-cres="${id}">Zurückholen</button>`)).join("")}</div>`:""}
+<h2>Bilder anpassen</h2><div class="card">${Object.keys(CAT).map(id=>line(`<span class="pi">${pic(id)} ${CAT[id].n}</span>`,`<label class="lnk">Bild wählen<input type="file" accept="image/*" data-img="${id}" hidden></label>${IMG[id]?` <button class="rm" data-rm="${id}">✕</button>`:""}`)).join("")}</div>`;
  $("#view").innerHTML=h;open.forEach(d=>{const x=$(`details[data-d="${d}"]`);if(x)x.open=true})}
-function open_(cat,e){edit=e||null;$("#title").textContent=e?"Eintrag ändern":CAT[cat].i+" "+CAT[cat].n;
+function open_(cat,e){edit=e||null;$("#title").innerHTML=e?"Eintrag ändern":CAT[cat].i+" "+CAT[cat].n;
  $("#amt").value=e?eur(e.a).replace(/\./g,""):"";$("#date").value=e?e.d:now();
  $("#cat").innerHTML=Object.entries(CAT).map(([k,v])=>`<option value="${k}">${v.i} ${v.n}</option>`).join("");$("#cat").value=cat;
  const n={};if(!e&&cat=="nikotin")E.forEach(x=>{if(x.c==cat)n[x.a]=(n[x.a]||0)+1});
  const top=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,4);
  $("#fav").innerHTML=top.length?"<small>Meistgekauft (antippen speichert)</small>"+top.map(([a])=>`<button type="button" data-f="${a}">${eur(+a)} €</button>`).join(""):"";
- $("#cat").style.display=$("#delrow").style.display=e?"":"none";$("#pop").classList.add("on");$("#amt").focus()}
+ $("#cat").style.display=$("#delrow").style.display=e?"":"none";
+ $("#note").value=e?.n||"";$("#note").style.display=cat=="anlage"?"":"none";$("#arten").innerHTML=[...new Set(E.map(x=>x.n).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join("");$("#pop").classList.add("on");$("#amt").focus()}
 const close_=()=>{document.activeElement.blur();$("#pop").classList.remove("on")};
 function toast(m,undo){const t=$("#toast");t.textContent=m;if(undo){const b=document.createElement("button");b.textContent="Rückgängig";b.onclick=()=>{undo();save();render();t.style.display="none"};t.append(b)}
  t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",undo?5000:1800)}
-function add(d,c,a){const e={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),d,c,a};E.push(e);save();close_();render();toast("Gespeichert: "+eur(a)+" €",()=>E=E.filter(x=>x!==e))}
+function add(d,c,a,n){const e={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),d,c,a};if(n)e.n=n;E.push(e);save();close_();render();toast("Gespeichert: "+eur(a)+" €",()=>E=E.filter(x=>x!==e))}
 function remove(e){E=E.filter(x=>x!==e);save();render();toast("Gelöscht: "+eur(e.a)+" €",()=>E.push(e))}
 $("#fav").onclick=ev=>{const b=ev.target.closest("[data-f]");if(b&&$("#date").value)add($("#date").value,"nikotin",+b.dataset.f)};
 let sw=null,swiped=0;
@@ -98,25 +122,36 @@ document.addEventListener("touchmove",ev=>{if(!sw)return;const t=ev.touches[0],d
 function endSwipe(cancel){if(!sw)return;const{r,dx,h}=sw;sw=null;if(h)swiped=Date.now();
  if(!cancel&&h&&dx>110){const e=E.find(x=>x.id==r.dataset.e);if(e)remove(e)}else{r.style.transform="";r.classList.remove("del")}}
 document.addEventListener("touchend",()=>endSwipe(false));document.addEventListener("touchcancel",()=>endSwipe(true));
-document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data-c],[data-s],[data-e],[data-rm],#exp");if(!b)return;
- if(b.dataset.rm){delete IMG[b.dataset.rm];saveImg();render()}
+document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data-c],[data-s],[data-e],[data-rm],[data-cdel],[data-cres],#cadd,#exp");if(!b)return;
+ if(b.id=="cadd"){const n=$("#cn").value.trim();if(!n){toast("Bitte Namen eingeben");return}
+  CFG.custom.push({id:"u-"+Date.now().toString(36),n,i:$("#ci").value.trim()||"🏷️",t:$("#ct").value});saveCfg();render();toast("Kategorie angelegt")}
+ else if(b.dataset.cdel){const id=b.dataset.cdel,k=E.filter(e=>e.c==id).length;
+  if(!confirm(k?`Kategorie löschen? Die ${k} Einträge bleiben in den Übersichten erhalten.`:"Kategorie löschen?"))return;
+  if(!k&&id.startsWith("u-"))CFG.custom=CFG.custom.filter(c=>c.id!=id);else CFG.hidden.push(id);saveCfg();render()}
+ else if(b.dataset.cres){CFG.hidden=CFG.hidden.filter(x=>x!=b.dataset.cres);saveCfg();render()}
+ else if(b.dataset.rm){delete IMG[b.dataset.rm];saveImg();render()}
  else if(b.dataset.v){view=b.dataset.v;render();scrollTo(0,0)}
  else if(b.dataset.c)open_(b.dataset.c);
  else if(b.dataset.e){if(Date.now()-swiped<400)return;const e=E.find(x=>x.id==b.dataset.e);open_(e.c,e)}
- else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(view=="year")y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
- else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E,images:IMG})],"hb-backup-"+now()+".json",{type:"application/json"});
+ else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(view!="month")y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
+ else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E,images:IMG,categories:CFG})],"hb-backup-"+now()+".json",{type:"application/json"});
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}});
 document.addEventListener("change",async ev=>{const id=ev.target.dataset.img;
  if(id){const f=ev.target.files[0];if(f)try{IMG[id]=await shrink(f);saveImg();render()}catch(e){alert("Bild konnte nicht gelesen werden.")}return}
  if(ev.target.id!="imp"||!ev.target.files[0])return;
- try{const d=JSON.parse(await ev.target.files[0].text());const ok=d.entries.filter(e=>CAT[e.c]&&/^\d{4}-\d\d-\d\d$/.test(e.d)&&Number.isInteger(e.a)&&/^[\w-]+$/.test(e.id));
-  const m=new Map(E.map(e=>[e.id,e]));ok.forEach(e=>m.set(e.id,{id:e.id,d:e.d,c:e.c,a:e.a}));E=[...m.values()];save();for(const[k,v]of Object.entries(d.images||{}))if(CAT[k]&&okImg(v))IMG[k]=v;saveImg();render();toast(ok.length+" Einträge importiert")}catch(e){alert("Datei konnte nicht gelesen werden.")}});
+ try{const d=JSON.parse(await ev.target.files[0].text());if(d.categories){const x=readCfg(d.categories);CFG={custom:[...new Map([...CFG.custom,...x.custom].map(c=>[c.id,c])).values()],hidden:[...new Set([...CFG.hidden,...x.hidden])]};saveCfg()}
+ const ok=d.entries.filter(e=>CAT[e.c]&&/^\d{4}-\d\d-\d\d$/.test(e.d)&&Number.isInteger(e.a)&&/^[\w-]+$/.test(e.id));
+  const m=new Map(E.map(e=>[e.id,e]));ok.forEach(e=>m.set(e.id,{id:e.id,d:e.d,c:e.c,a:e.a,...(typeof e.n=="string"&&e.n?{n:e.n.slice(0,40)}:{})}));E=[...m.values()];save();for(const[k,v]of Object.entries(d.images||{}))if(CAT[k]&&okImg(v))IMG[k]=v;saveImg();render();toast(ok.length+" Einträge importiert")}catch(e){alert("Datei konnte nicht gelesen werden.")}});
 $("#f").onsubmit=ev=>{ev.preventDefault();let s=$("#amt").value.trim();if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");
  const a=Math.round(Number(s)*100),d=$("#date").value;if(!(a>0)||!d){toast("Bitte Betrag eingeben");return}
- if(edit)Object.assign(edit,{a,d,c:$("#cat").value});else{add(d,$("#cat").value,a);return}
+ const c=$("#cat").value,n=c=="anlage"?$("#note").value.trim():"";if(edit){Object.assign(edit,{a,d,c});if(n)edit.n=n;else delete edit.n}else{add(d,c,a,n);return}
  save();close_();render();toast("Gespeichert: "+eur(a)+" €")};
 $("#cancel").onclick=close_;
 $("#del").onclick=()=>{if(confirm("Eintrag löschen?")){E=E.filter(e=>e!==edit);save();close_();render()}};
+let ms=null;
+document.addEventListener("touchstart",ev=>{const t=ev.touches[0];ms=view=="month"&&ev.touches.length==1&&ev.target.closest("#view")&&!ev.target.closest("[data-e]")?{x:t.clientX,y:t.clientY}:null},{passive:true});
+document.addEventListener("touchend",ev=>{if(!ms)return;const t=ev.changedTouches[0],dx=t.clientX-ms.x,dy=t.clientY-ms.y;ms=null;
+ if(Math.abs(dx)<70||Math.abs(dx)<2*Math.abs(dy))return;let[y,m]=ym.split("-").map(Number);m+=dx<0?1:-1;if(m<1){m=12;y--}if(m>12){m=1;y++}ym=y+"-"+String(m).padStart(2,"0");render()});
 navigator.storage?.persist?.();if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 render();
 </script></body></html>
