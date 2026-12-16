@@ -14,7 +14,7 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);p
 nav button{flex:1;background:none;border:0;color:var(--mut);font-size:14px;padding:8px}nav .on{color:var(--acc);font-weight:600}
 .card{background:var(--card);border-radius:14px;padding:4px 14px;margin-bottom:10px;overflow-x:auto}
 .row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #8883}.row:last-child{border:0}
-.tap{cursor:pointer}.mut{color:var(--mut)}b.neg{color:#e5484d}b.pos{color:#30a46c}
+.tap{cursor:pointer;touch-action:pan-y;position:relative;background:var(--card)}.tap.del{background:#e5484d;color:#fff}#fav{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#fav:empty{display:none}#fav small{width:100%;color:var(--mut)}#fav button{flex:1;font-size:17px;padding:10px;border:0;border-radius:10px;background:#8883;color:var(--fg)}#toast button{background:none;border:0;color:#6cb4ff;font-size:16px;margin-left:12px}.mut{color:var(--mut)}b.neg{color:#e5484d}b.pos{color:#30a46c}
 summary{display:flex;justify-content:space-between;padding:10px 0}
 .head{display:flex;justify-content:space-between;align-items:center}.head button{font-size:22px;background:none;border:0;color:var(--acc);padding:6px 16px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:right;padding:8px 2px;border-bottom:1px solid #8883;white-space:nowrap}td:first-child,th:first-child{text-align:left}
@@ -28,7 +28,7 @@ form input,form select{width:100%;font-size:16px;padding:10px;margin-top:10px;bo
 <main id="view"></main>
 <nav><button data-v="add">Erfassen</button><button data-v="month">Monat</button><button data-v="year">Jahr</button><button data-v="more">Mehr</button></nav>
 <div id="pop"><form id="f"><div id="title" style="font-size:20px;text-align:center"></div>
-<input id="amt" inputmode="decimal" placeholder="0,00" autocomplete="off"><input id="date" type="date"><select id="cat"></select>
+<input id="amt" inputmode="decimal" placeholder="0,00" autocomplete="off"><div id="fav"></div><input id="date" type="date"><select id="cat"></select>
 <div class="btns"><button type="button" class="btn" id="cancel">Abbrechen</button><button class="btn main">Speichern</button></div>
 <div class="btns" id="delrow"><button type="button" class="btn" id="del" style="color:#e5484d">Eintrag löschen</button></div></form></div>
 <div id="toast"></div>
@@ -60,6 +60,7 @@ const res=v=>`<b class="${v<0?"neg":"pos"}">${eur(v)}</b>`;
 const catSums=l=>Object.keys(CAT).filter(c=>CAT[c].t=="out").map(c=>[c,sum(l,e=>e.c==c)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).map(([c,v])=>line(CAT[c].i+" "+CAT[c].n,eur(v))).join("")||line("Noch nichts","");
 function head(t){return`<div class="head"><button data-s="-1">‹</button><b>${t}</b><button data-s="1">›</button></div>`}
 function render(){
+ const open=[...document.querySelectorAll("details[open]")].map(d=>d.dataset.d);
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==view));
  let h="";
  if(view=="add"){const t=now();h=`<div class="card">${line("Heute ausgegeben",eur(sum(E,e=>e.d==t&&CAT[e.c].t=="out"))+" €")}${line("Einkäufe diesen Monat",eur(sum(E,e=>e.d.startsWith(t.slice(0,7))&&CAT[e.c].t=="out"))+" €")}</div>`;
@@ -67,7 +68,7 @@ function render(){
  if(view=="month"){const l=E.filter(e=>e.d.startsWith(ym)),t=totals(l);
   h=head(MON[+ym.slice(5)-1]+" "+ym.slice(0,4));
   h+=`<div class="card">${line("Einnahmen",eur(t.inc))}${line("Einkäufe",eur(t.shop))}${line("Fixkosten",eur(t.fix))}${line("Sonst. Ausgaben",eur(t.oth))}${line("<b>Ergebnis</b>",res(t.res))}${line("Anlage",eur(t.inv))}${line("Ergebnis nach Anlage",res(t.res-t.inv))}</div>`;
-  h+=`<h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div><h2>Tag für Tag (antippen)</h2>`;
+  h+=`<h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div><h2>Tag für Tag (antippen · wischen → löscht)</h2>`;
   [...new Set(l.map(e=>e.d))].sort().reverse().forEach(d=>{const x=l.filter(e=>e.d==d);
    h+=`<details class="card" data-d="${d}"><summary><span>${d.slice(8)}.${d.slice(5,7)}.</span><b>${eur(sum(x,e=>CAT[e.c].t=="out"))}</b></summary>${x.map(e=>line(CAT[e.c].i+" "+CAT[e.c].n,(CAT[e.c].t=="in"?"+":"")+eur(e.a),`data-e="${e.id}" class="row tap"`).replace('class="row" ','')).join("")}</details>`})}
  if(view=="year"){const y=ym.slice(0,4),l=E.filter(e=>e.d.startsWith(y)),t=totals(l);
@@ -75,18 +76,33 @@ function render(){
   MON.forEach((m,i)=>{const x=l.filter(e=>+e.d.slice(5,7)==i+1);if(x.length){const s=totals(x);h+=`<tr><td>${m}</td><td>${eur(s.inc)}</td><td>${eur(s.out)}</td><td>${res(s.res)}</td></tr>`}});
   h+=`<tr><th>Summe</th><th>${eur(t.inc)}</th><th>${eur(t.out)}</th><th>${res(t.res)}</th></tr></table></div><h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div>`}
  if(view=="more")h=`<h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div><h2>Bilder anpassen</h2><div class="card">${Object.keys(CAT).map(id=>line(`<span class="pi">${pic(id)} ${CAT[id].n}</span>`,`<label class="lnk">Bild wählen<input type="file" accept="image/*" data-img="${id}" hidden></label>${IMG[id]?` <button class="rm" data-rm="${id}">✕</button>`:""}`)).join("")}</div>`;
- $("#view").innerHTML=h}
+ $("#view").innerHTML=h;open.forEach(d=>{const x=$(`details[data-d="${d}"]`);if(x)x.open=true})}
 function open_(cat,e){edit=e||null;$("#title").textContent=e?"Eintrag ändern":CAT[cat].i+" "+CAT[cat].n;
  $("#amt").value=e?eur(e.a).replace(/\./g,""):"";$("#date").value=e?e.d:now();
  $("#cat").innerHTML=Object.entries(CAT).map(([k,v])=>`<option value="${k}">${v.i} ${v.n}</option>`).join("");$("#cat").value=cat;
+ const n={};if(!e&&cat=="nikotin")E.forEach(x=>{if(x.c==cat)n[x.a]=(n[x.a]||0)+1});
+ const top=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,4);
+ $("#fav").innerHTML=top.length?"<small>Meistgekauft (antippen speichert)</small>"+top.map(([a])=>`<button type="button" data-f="${a}">${eur(+a)} €</button>`).join(""):"";
  $("#cat").style.display=$("#delrow").style.display=e?"":"none";$("#pop").classList.add("on");$("#amt").focus()}
 const close_=()=>{document.activeElement.blur();$("#pop").classList.remove("on")};
-function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",1800)}
+function toast(m,undo){const t=$("#toast");t.textContent=m;if(undo){const b=document.createElement("button");b.textContent="Rückgängig";b.onclick=()=>{undo();save();render();t.style.display="none"};t.append(b)}
+ t.style.display="block";clearTimeout(t.h);t.h=setTimeout(()=>t.style.display="none",undo?5000:1800)}
+function add(d,c,a){const e={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),d,c,a};E.push(e);save();close_();render();toast("Gespeichert: "+eur(a)+" €",()=>E=E.filter(x=>x!==e))}
+function remove(e){E=E.filter(x=>x!==e);save();render();toast("Gelöscht: "+eur(e.a)+" €",()=>E.push(e))}
+$("#fav").onclick=ev=>{const b=ev.target.closest("[data-f]");if(b&&$("#date").value)add($("#date").value,"nikotin",+b.dataset.f)};
+let sw=null,swiped=0;
+document.addEventListener("touchstart",ev=>{const r=ev.target.closest("[data-e]"),t=ev.touches[0];sw=r&&ev.touches.length==1?{r,x:t.clientX,y:t.clientY,dx:0,h:null}:null},{passive:true});
+document.addEventListener("touchmove",ev=>{if(!sw)return;const t=ev.touches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;
+ if(sw.h===null&&Math.hypot(dx,dy)>8)sw.h=Math.abs(dx)>Math.abs(dy);if(!sw.h)return;
+ sw.dx=Math.max(0,dx);sw.r.style.transform=`translateX(${sw.dx}px)`;sw.r.classList.toggle("del",sw.dx>110)},{passive:true});
+function endSwipe(cancel){if(!sw)return;const{r,dx,h}=sw;sw=null;if(h)swiped=Date.now();
+ if(!cancel&&h&&dx>110){const e=E.find(x=>x.id==r.dataset.e);if(e)remove(e)}else{r.style.transform="";r.classList.remove("del")}}
+document.addEventListener("touchend",()=>endSwipe(false));document.addEventListener("touchcancel",()=>endSwipe(true));
 document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data-c],[data-s],[data-e],[data-rm],#exp");if(!b)return;
  if(b.dataset.rm){delete IMG[b.dataset.rm];saveImg();render()}
  else if(b.dataset.v){view=b.dataset.v;render();scrollTo(0,0)}
  else if(b.dataset.c)open_(b.dataset.c);
- else if(b.dataset.e){const e=E.find(x=>x.id==b.dataset.e);open_(e.c,e)}
+ else if(b.dataset.e){if(Date.now()-swiped<400)return;const e=E.find(x=>x.id==b.dataset.e);open_(e.c,e)}
  else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(view=="year")y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
  else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E,images:IMG})],"al-backup-"+now()+".json",{type:"application/json"});
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}});
@@ -97,7 +113,7 @@ document.addEventListener("change",async ev=>{const id=ev.target.dataset.img;
   const m=new Map(E.map(e=>[e.id,e]));ok.forEach(e=>m.set(e.id,{id:e.id,d:e.d,c:e.c,a:e.a}));E=[...m.values()];save();for(const[k,v]of Object.entries(d.images||{}))if(CAT[k]&&okImg(v))IMG[k]=v;saveImg();render();toast(ok.length+" Einträge importiert")}catch(e){alert("Datei konnte nicht gelesen werden.")}});
 $("#f").onsubmit=ev=>{ev.preventDefault();let s=$("#amt").value.trim();if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");
  const a=Math.round(Number(s)*100),d=$("#date").value;if(!(a>0)||!d){toast("Bitte Betrag eingeben");return}
- if(edit)Object.assign(edit,{a,d,c:$("#cat").value});else E.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),d,c:$("#cat").value,a});
+ if(edit)Object.assign(edit,{a,d,c:$("#cat").value});else{add(d,$("#cat").value,a);return}
  save();close_();render();toast("Gespeichert: "+eur(a)+" €")};
 $("#cancel").onclick=close_;
 $("#del").onclick=()=>{if(confirm("Eintrag löschen?")){E=E.filter(e=>e!==edit);save();close_();render()}};
