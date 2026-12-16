@@ -1,7 +1,7 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AL">
-<link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><title>AL</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="HB-das Haushaltsbuch">
+<link rel="apple-touch-icon" href="icon.png?v=2"><link rel="manifest" href="manifest.json"><title>HB-das Haushaltsbuch</title>
 <style>
 :root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--fg:#111;--mut:#777;--acc:#0a7aff}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f2;--mut:#999}}
@@ -104,7 +104,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data
  else if(b.dataset.c)open_(b.dataset.c);
  else if(b.dataset.e){if(Date.now()-swiped<400)return;const e=E.find(x=>x.id==b.dataset.e);open_(e.c,e)}
  else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(view=="year")y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
- else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E,images:IMG})],"al-backup-"+now()+".json",{type:"application/json"});
+ else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E,images:IMG})],"hb-backup-"+now()+".json",{type:"application/json"});
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}});
 document.addEventListener("change",async ev=>{const id=ev.target.dataset.img;
  if(id){const f=ev.target.files[0];if(f)try{IMG[id]=await shrink(f);saveImg();render()}catch(e){alert("Bild konnte nicht gelesen werden.")}return}
