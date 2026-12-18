@@ -6,8 +6,11 @@
 :root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--fg:#111;--mut:#777;--acc:#0a7aff}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#1c1c1e;--fg:#f2f2f2;--mut:#999}}
 :root[data-theme=dark]{color-scheme:dark;--bg:#000;--card:#1c1c1e;--fg:#f2f2f2;--mut:#999}:root[data-theme=light]{color-scheme:light}
+.dcard{background:linear-gradient(160deg,#2c2c2e,#0d0d0f);border-radius:26px;padding:14px 16px 8px;margin-bottom:12px;color:#f2f2f2;box-shadow:inset 0 1px 0 #fff3,0 10px 28px #0005}.dcard svg{display:block;width:100%}.pl{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #fff1;font-size:14px}.pl i{width:12px;height:12px;border-radius:4px;flex:none}.pl span{flex:1}.pl em{font-style:normal;color:#a1a1a6;min-width:46px;text-align:right}
+#view.fn{animation:turnN .5s cubic-bezier(.2,.7,.2,1);transform-origin:0 50%}#view.fp{animation:turnP .5s cubic-bezier(.2,.7,.2,1);transform-origin:100% 50%}
+@keyframes turnN{from{transform:perspective(1100px) rotateY(-58deg);opacity:.1}to{transform:perspective(1100px) rotateY(0);opacity:1}}@keyframes turnP{from{transform:perspective(1100px) rotateY(58deg);opacity:.1}to{transform:perspective(1100px) rotateY(0);opacity:1}}
 .c-r{color:#e5484d}.c-o{color:#f5a524}.c-g{color:#30a46c}.seg{display:flex;gap:6px;padding:10px 0}.seg button{flex:1;padding:10px;border:0;border-radius:10px;background:#8883;color:var(--fg);font-size:15px}.seg .on{background:var(--acc);color:#fff}.hb{padding:7px 0}.hl{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}.ht{height:8px;border-radius:4px;background:#8882}.ht i{display:block;height:100%;border-radius:4px}.leg{display:flex;gap:14px;font-size:13px;color:var(--mut);padding:2px 0 8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
-*{box-sizing:border-box}body{margin:0;font:16px -apple-system,sans-serif;background:var(--bg);color:var(--fg);padding:calc(env(safe-area-inset-top) + 12px) 14px 90px}
+*{box-sizing:border-box}html{overflow-x:hidden}body{overflow-x:hidden;margin:0;font:16px -apple-system,sans-serif;background:var(--bg);color:var(--fg);padding:calc(env(safe-area-inset-top) + 12px) 14px 90px}
 h2{font-size:13px;color:var(--mut);text-transform:uppercase;margin:18px 4px 8px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .grid button{background:var(--card);border:0;border-radius:16px;padding:14px 4px;color:var(--fg);font:13px -apple-system,sans-serif}
@@ -67,29 +70,39 @@ const GREEN="#30a46c",RED="#e5484d",BLUE="#0a7aff",ORG="#f5a524",MS=MON.map(m=>m
 const CL=k=>`<div class="card"><div class="row tap" data-chart="${k}"><span>📊 Diagramme ansehen</span><span>›</span></div></div>`;
 const sec=(k,t,b)=>`<details class="card" data-d="${k}"><summary><b>${t}</b><span class="mut">▾</span></summary>${b}</details>`;
 const mt=()=>MON[+ym.slice(5)-1]+" "+ym.slice(0,4);
-function bars(labels,series,colors,same){
- const W=340,H=170,pb=20,pt=16,n=labels.length,all=series.flat(),mx=Math.max(0,...all),mn=Math.min(0,...all),rg=(mx-mn)||1,
- y=v=>pt+(H-pt-pb)*(mx-v)/rg,gw=W/n,bw=gw*.8/(same?1:series.length);
- let o=`<line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="currentColor" opacity=".3"/><text x="0" y="10" font-size="10" fill="currentColor">${eur(mx)} €</text>`;
- series.forEach((sr,k)=>sr.forEach((v,i)=>{if(!v)return;const a=y(Math.max(v,0)),b=y(Math.min(v,0));
-  o+=`<rect x="${(i*gw+gw*.1+(same?0:k*bw)).toFixed(1)}" y="${a.toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${Math.max(1,b-a).toFixed(1)}" rx="2" fill="${colors[k]}"/>`}));
- labels.forEach((l,i)=>{if(n<=12||i%5==4||i==0)o+=`<text x="${(i*gw+gw/2).toFixed(1)}" y="${H-5}" font-size="9" text-anchor="middle" fill="currentColor" opacity=".7">${l}</text>`});
- return`<svg viewBox="0 0 ${W} ${H}" style="width:100%;color:var(--mut)">${o}</svg>`}
-const hbars=rows=>{const m=Math.max(1,...rows.map(r=>Math.abs(r[1])));return rows.map(([n,v,c])=>`<div class="hb"><div class="hl"><span>${n}</span><span>${eur(v)}</span></div><div class="ht"><i style="width:${Math.max(1,Math.abs(v)/m*100)}%;background:${c||BLUE}"></i></div></div>`).join("")||line("Noch nichts","")};
-const legend=l=>`<div class="leg">${l.map(([n,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`;
-const catRows=l=>Object.keys(CAT).filter(c=>CAT[c].t=="out").map(c=>[CAT[c].i+" "+CAT[c].n,sum(l,e=>e.c==c)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
-const posneg=a=>[a.map(v=>v>0?v:0),a.map(v=>v<0?v:0)];
+const PAL=["#0a84ff","#30d158","#ff9f0a","#ff453a","#bf5af2","#64d2ff","#ffd60a","#ff375f"],REST="#8e8e93";let pid=0;
+const shade=(h,f)=>"#"+[1,3,5].map(i=>Math.round(parseInt(h.slice(i,i+2),16)*f).toString(16).padStart(2,"0")).join("");
+function pie(rows){
+ rows=rows.filter(r=>r[1]>0).sort((x,y)=>y[1]-x[1]);
+ if(rows.length>7){const rest=rows.slice(7).reduce((t,r)=>t+r[1],0);rows=[...rows.slice(0,7),["Weitere",rest]]}
+ const tot=rows.reduce((t,r)=>t+r[1],0);
+ if(!tot)return`<div class="dcard"><div style="padding:10px 0;color:#a1a1a6">Noch nichts</div></div>`;
+ const cx=170,cy=96,rx=128,ry=70,dp=20,id=++pid,P=(an,dy=0)=>(cx+rx*Math.cos(an)).toFixed(1)+" "+(cy+ry*Math.sin(an)+dy).toFixed(1);
+ let a=-Math.PI/2,top="",side="",leg="";
+ rows.forEach(([l,v],i)=>{const col=l=="Weitere"?REST:PAL[i%8];let b=a+v/tot*2*Math.PI;if(b-a>2*Math.PI-.002)b=a+2*Math.PI-.002;
+  top+=`<path d="M${cx} ${cy}L${P(a)}A${rx} ${ry} 0 ${b-a>Math.PI?1:0} 1 ${P(b)}Z" fill="${col}" stroke="#1c1c1e" stroke-width="1.5" stroke-linejoin="round"/>`;
+  const s0=Math.max(a,0),s1=Math.min(b,Math.PI);
+  if(s1>s0)side+=`<path d="M${P(s0)}L${P(s0,dp)}A${rx} ${ry} 0 0 1 ${P(s1,dp)}L${P(s1)}A${rx} ${ry} 0 0 0 ${P(s0)}Z" fill="${shade(col,.55)}"/>`;
+  leg+=`<div class="pl"><i style="background:${col}"></i><span>${l}</span><b>${eur(v)}</b><em>${(v/tot*100).toLocaleString("de-AT",{maximumFractionDigits:1})} %</em></div>`;a=b});
+ return`<div class="dcard"><svg viewBox="0 0 340 200"><defs><radialGradient id="h${id}" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></radialGradient><radialGradient id="s${id}"><stop offset=".5" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><ellipse cx="${cx}" cy="${cy+dp+8}" rx="${rx*1.12}" ry="${ry*.9}" fill="url(#s${id})"/>${side}${top}<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#h${id})"/></svg>${leg}</div>`}
+const catRows=l=>Object.keys(CAT).filter(c=>CAT[c].t=="out").map(c=>[CAT[c].i+" "+CAT[c].n,sum(l,e=>e.c==c)]);
 function chartView(){
  const y=ym.slice(0,4),back=`<div class="card"><div class="row tap" data-v="${src}"><span>‹ Zurück zu ${{month:"Monat",year:"Jahr",save:"Sparen"}[src]}</span><span></span></div></div>`;
  const byM=f=>MON.map((_,i)=>f(E.filter(e=>e.d.startsWith(y)&&+e.d.slice(5,7)==i+1)));
- if(src=="month"){const l=E.filter(e=>e.d.startsWith(ym)),t=totals(l),dim=new Date(+y,+ym.slice(5),0).getDate(),
-  days=[...Array(dim)].map((_,i)=>sum(l,e=>+e.d.slice(8)==i+1&&CAT[e.c].t=="out"));
-  return head(mt())+back+`<h2>Einkäufe pro Tag</h2><div class="card">${bars(days.map((_,i)=>i+1),[days],[BLUE])}</div><h2>Nach Kategorie</h2><div class="card">${hbars(catRows(l))}</div><h2>Überblick</h2><div class="card">${hbars([["Einnahmen",t.inc,GREEN],["Einkäufe",t.shop,RED],["Fixkosten",t.fix,RED],["Sonst. Ausgaben",t.oth,RED]])}</div>`}
- if(src=="year"){const l=E.filter(e=>e.d.startsWith(y)),inc=byM(x=>totals(x).inc),out=byM(x=>totals(x).out),r=byM(x=>totals(x).res);
-  return head(y)+back+`<h2>Einnahmen und Ausgaben pro Monat</h2><div class="card">${legend([["Einnahmen",GREEN],["Ausgaben",RED]])}${bars(MS,[inc,out],[GREEN,RED])}</div><h2>Ergebnis pro Monat</h2><div class="card">${bars(MS,posneg(r),[GREEN,RED],1)}</div><h2>Ausgaben nach Kategorie</h2><div class="card">${hbars(catRows(l))}</div>`}
- const l=E.filter(e=>e.d.startsWith(y)),r=byM(x=>totals(x).res),inv=byM(x=>totals(x).inv);let c=0;const cum=inv.map(v=>c+=v),arts={};
- l.filter(e=>e.c=="anlage").forEach(e=>{const k=esc(e.n||"Ohne Angabe");arts[k]=(arts[k]||0)+e.a});
- return head(y)+back+`<h2>Erspartes pro Monat</h2><div class="card">${bars(MS,posneg(r),[GREEN,RED],1)}</div><h2>Anlagen pro Monat</h2><div class="card">${bars(MS,[inv],[BLUE])}</div><h2>Anlagen gesamt (aufsummiert)</h2><div class="card">${bars(MS,[cum],[BLUE])}</div><h2>Anlagen nach Art</h2><div class="card">${hbars(Object.entries(arts))}</div>`}
+ const l=E.filter(e=>e.d.startsWith(src=="month"?ym:y)),t=totals(l);
+ if(src=="month")return head(mt())+back+`<h2>Einkäufe nach Kategorie</h2>${pie(catRows(l))}<h2>Wohin die Einnahmen gehen</h2>${pie([["Einkäufe",t.shop],["Fixkosten",t.fix],["Sonst. Ausgaben",t.oth],["Erspartes",Math.max(0,t.res)]])}`;
+ if(src=="year")return head(y)+back+`<h2>Ausgaben nach Kategorie</h2>${pie(catRows(l))}<h2>Ausgaben pro Monat</h2>${pie(MON.map((m,i)=>[m,byM(x=>totals(x).out)[i]]))}<h2>Wohin die Einnahmen gehen</h2>${pie([["Einkäufe",t.shop],["Fixkosten",t.fix],["Sonst. Ausgaben",t.oth],["Erspartes",Math.max(0,t.res)]])}`;
+ const arts={};l.filter(e=>e.c=="anlage").forEach(e=>{const k=esc(e.n||"Ohne Angabe");arts[k]=(arts[k]||0)+e.a});
+ return head(y)+back+`<h2>Anlagen nach Art</h2>${pie(Object.entries(arts))}<h2>Anlagen pro Monat</h2>${pie(MON.map((m,i)=>[m,byM(x=>totals(x).inv)[i]]))}<h2>Wohin die Einnahmen gehen</h2>${pie([["Ausgaben",t.out],["Anlagen",t.inv],["Verfügbar",Math.max(0,t.res-t.inv)]])}`}
+let flip=0;
+function step(d){let[y,m]=ym.split("-").map(Number);if(view=="month"||view=="chart"&&src=="month"){m+=d;if(m<1){m=12;y--}if(m>12){m=1;y++}}else y+=d;ym=y+"-"+String(m).padStart(2,"0");flip=d;render()}
+const LOG=[["1.6","18.12.2026",["3D-Tortendiagramme im dunklen App-Icon-Stil","Jahr und Sparen per Wischen blättern, Umblätter-Effekt auch bei Monat","Darstellung-Knöpfe mit Emojis","Daten-Bereich nach unten, Changelog"]],
+["1.5","18.12.2026",["Monatssumme (Ergebnis) farbig auf Erfassen","Diagramm-Seiten für Monat, Jahr und Sparen","Mehr mit Dropdowns, Dark-Mode-Schalter"]],
+["1.4","16.12.2026",["Monat per Wischen blättern, große Pfeile","Eigene Kategorien anlegen und löschen","Sparen-Seite, Art bei Anlagen"]],
+["1.3","16.12.2026",["Neues HB-Logo, Name „HB-das Haushaltsbuch“"]],
+["1.2","16.12.2026",["Wischen nach rechts löscht Einträge","Meistgekauft bei Nikotin, Rückgängig"]],
+["1.1","16.12.2026",["Eigene Illustrationen, eigene Bilder pro Kategorie"]],
+["1.0","16.12.2026",["Erste Version: Icons, Eingabe per Pop-up, Monats- und Jahresübersicht, Backup und Import"]]];
 let view="add",ym=now().slice(0,7),edit=null;
 const eur=c=>(c/100).toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2});
 const sum=(l,f)=>l.reduce((s,e)=>f(e)?s+e.a:s,0);
@@ -128,10 +141,14 @@ function render(){
   if(inv.length)h+=`<h2>Nach Art</h2><div class="card">${Object.entries(arts).map(([k,v])=>line(esc(k),eur(v))).join("")}</div>`;
   h+=`<div class="btns"><button class="btn main" data-c="anlage">Anlage erfassen</button></div>`}
  if(view=="chart")h=chartView();
- if(view=="more")h=`<h2>Darstellung</h2><div class="card"><div class="seg">${[["auto","Automatisch"],["light","Hell"],["dark","Dunkel"]].map(([k,n])=>`<button data-th="${k}" class="${THEME==k?"on":""}">${n}</button>`).join("")}</div></div><h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div>${sec("sec-new","Neue Kategorie",`<div style="padding-bottom:12px"><input id="cn" placeholder="Name, z. B. Haustier" maxlength="30"><input id="ci" placeholder="Emoji, z. B. 🐶" maxlength="8"><select id="ct"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select><div class="btns"><button class="btn main" id="cadd">Anlegen</button></div></div>`)}
+ if(view=="more")h=`<h2>Darstellung</h2><div class="card"><div class="seg">${[["auto","🌓 Aut."],["light","☀️ Hell"],["dark","🌙 Dunkel"]].map(([k,n])=>`<button data-th="${k}" class="${THEME==k?"on":""}">${n}</button>`).join("")}</div></div>
+${sec("sec-new","Neue Kategorie",`<div style="padding-bottom:12px"><input id="cn" placeholder="Name, z. B. Haustier" maxlength="30"><input id="ci" placeholder="Emoji, z. B. 🐶" maxlength="8"><select id="ct"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select><div class="btns"><button class="btn main" id="cadd">Anlegen</button></div></div>`)}
 ${sec("sec-del","Kategorien löschen",Object.keys(CAT).filter(id=>!FIXED.includes(id)&&!CFG.hidden.includes(id)).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" data-cdel="${id}">Löschen</button>`)).join("")+(CFG.hidden.length?`<h2 style="margin-top:14px">Gelöschte mit alten Einträgen</h2>`+CFG.hidden.filter(id=>CAT[id]).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" style="color:var(--acc)" data-cres="${id}">Zurückholen</button>`)).join(""):""))}
-${sec("sec-img","Bilder anpassen",Object.keys(CAT).map(id=>line(`<span class="pi">${pic(id)} ${CAT[id].n}</span>`,`<label class="lnk">Bild wählen<input type="file" accept="image/*" data-img="${id}" hidden></label>${IMG[id]?` <button class="rm" data-rm="${id}">✕</button>`:""}`)).join(""))}`;
- $("#view").innerHTML=h;open.forEach(d=>{const x=$(`details[data-d="${d}"]`);if(x)x.open=true})}
+${sec("sec-img","Bilder anpassen",Object.keys(CAT).map(id=>line(`<span class="pi">${pic(id)} ${CAT[id].n}</span>`,`<label class="lnk">Bild wählen<input type="file" accept="image/*" data-img="${id}" hidden></label>${IMG[id]?` <button class="rm" data-rm="${id}">✕</button>`:""}`)).join(""))}
+${sec("sec-log","Changelog · v"+LOG[0][0],LOG.map(([v,d,l])=>`<div style="padding:8px 0;border-bottom:1px solid #8883"><b>v${v}</b> <span class="mut">${d}</span><ul style="margin:6px 0 0;padding-left:20px">${l.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join(""))}
+<h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div>`;
+ $("#view").innerHTML=h;{const v=$("#view");v.classList.remove("fn","fp");if(flip){void v.offsetWidth;v.classList.add(flip>0?"fn":"fp");flip=0}}
+ open.forEach(d=>{const x=$(`details[data-d="${d}"]`);if(x)x.open=true})}
 function open_(cat,e){edit=e||null;$("#title").innerHTML=e?"Eintrag ändern":CAT[cat].i+" "+CAT[cat].n;
  $("#amt").value=e?eur(e.a).replace(/\./g,""):"";$("#date").value=e?e.d:now();
  $("#cat").innerHTML=Object.entries(CAT).map(([k,v])=>`<option value="${k}">${v.i} ${v.n}</option>`).join("");$("#cat").value=cat;
@@ -167,7 +184,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data
  else if(b.dataset.v){view=b.dataset.v;render();scrollTo(0,0)}
  else if(b.dataset.c)open_(b.dataset.c);
  else if(b.dataset.e){if(Date.now()-swiped<400)return;const e=E.find(x=>x.id==b.dataset.e);open_(e.c,e)}
- else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(!(view=="month"||view=="chart"&&src=="month"))y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
+ else if(b.dataset.s)step(+b.dataset.s)
  else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E,images:IMG,categories:CFG})],"hb-backup-"+now()+".json",{type:"application/json"});
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}});
 document.addEventListener("change",async ev=>{const id=ev.target.dataset.img;
@@ -183,9 +200,9 @@ $("#f").onsubmit=ev=>{ev.preventDefault();let s=$("#amt").value.trim();if(s.incl
 $("#cancel").onclick=close_;
 $("#del").onclick=()=>{if(confirm("Eintrag löschen?")){E=E.filter(e=>e!==edit);save();close_();render()}};
 let ms=null;
-document.addEventListener("touchstart",ev=>{const t=ev.touches[0];ms=(view=="month"||view=="chart"&&src=="month")&&ev.touches.length==1&&ev.target.closest("#view")&&!ev.target.closest("[data-e]")?{x:t.clientX,y:t.clientY}:null},{passive:true});
+document.addEventListener("touchstart",ev=>{const t=ev.touches[0];ms=["month","year","save","chart"].includes(view)&&ev.touches.length==1&&ev.target.closest("#view")&&!ev.target.closest("[data-e],.wide")?{x:t.clientX,y:t.clientY}:null},{passive:true});
 document.addEventListener("touchend",ev=>{if(!ms)return;const t=ev.changedTouches[0],dx=t.clientX-ms.x,dy=t.clientY-ms.y;ms=null;
- if(Math.abs(dx)<70||Math.abs(dx)<2*Math.abs(dy))return;let[y,m]=ym.split("-").map(Number);m+=dx<0?1:-1;if(m<1){m=12;y--}if(m>12){m=1;y++}ym=y+"-"+String(m).padStart(2,"0");render()});
+ if(Math.abs(dx)<70||Math.abs(dx)<2*Math.abs(dy))return;step(dx<0?1:-1)});
 navigator.storage?.persist?.();if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 render();
 </script></body></html>
