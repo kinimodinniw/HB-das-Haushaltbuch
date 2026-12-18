@@ -4,7 +4,9 @@
 <link rel="apple-touch-icon" href="icon.png?v=2"><link rel="manifest" href="manifest.json"><title>HB-das Haushaltsbuch</title>
 <style>
 :root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--fg:#111;--mut:#777;--acc:#0a7aff}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#f2f2f2;--mut:#999}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#1c1c1e;--fg:#f2f2f2;--mut:#999}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000;--card:#1c1c1e;--fg:#f2f2f2;--mut:#999}:root[data-theme=light]{color-scheme:light}
+.c-r{color:#e5484d}.c-o{color:#f5a524}.c-g{color:#30a46c}.seg{display:flex;gap:6px;padding:10px 0}.seg button{flex:1;padding:10px;border:0;border-radius:10px;background:#8883;color:var(--fg);font-size:15px}.seg .on{background:var(--acc);color:#fff}.hb{padding:7px 0}.hl{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}.ht{height:8px;border-radius:4px;background:#8882}.ht i{display:block;height:100%;border-radius:4px}.leg{display:flex;gap:14px;font-size:13px;color:var(--mut);padding:2px 0 8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 *{box-sizing:border-box}body{margin:0;font:16px -apple-system,sans-serif;background:var(--bg);color:var(--fg);padding:calc(env(safe-area-inset-top) + 12px) 14px 90px}
 h2{font-size:13px;color:var(--mut);text-transform:uppercase;margin:18px 4px 8px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -58,6 +60,36 @@ async function shrink(file){const u=URL.createObjectURL(file),i=new Image();i.sr
  const k=Math.min(240/i.width,240/i.height),w=i.width*k,h=i.height*k;x.drawImage(i,(256-w)/2,(256-h)/2,w,h);URL.revokeObjectURL(u);return c.toDataURL("image/png")}
 let E=[];try{E=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
 const now=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let THEME="auto";try{THEME=localStorage.getItem("al-theme")||"auto"}catch(e){}if(!["auto","light","dark"].includes(THEME))THEME="auto";
+const applyTheme=()=>document.documentElement.dataset.theme=THEME;applyTheme();
+let src="month";
+const GREEN="#30a46c",RED="#e5484d",BLUE="#0a7aff",ORG="#f5a524",MS=MON.map(m=>m.slice(0,3));
+const CL=k=>`<div class="card"><div class="row tap" data-chart="${k}"><span>📊 Diagramme ansehen</span><span>›</span></div></div>`;
+const sec=(k,t,b)=>`<details class="card" data-d="${k}"><summary><b>${t}</b><span class="mut">▾</span></summary>${b}</details>`;
+const mt=()=>MON[+ym.slice(5)-1]+" "+ym.slice(0,4);
+function bars(labels,series,colors,same){
+ const W=340,H=170,pb=20,pt=16,n=labels.length,all=series.flat(),mx=Math.max(0,...all),mn=Math.min(0,...all),rg=(mx-mn)||1,
+ y=v=>pt+(H-pt-pb)*(mx-v)/rg,gw=W/n,bw=gw*.8/(same?1:series.length);
+ let o=`<line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="currentColor" opacity=".3"/><text x="0" y="10" font-size="10" fill="currentColor">${eur(mx)} €</text>`;
+ series.forEach((sr,k)=>sr.forEach((v,i)=>{if(!v)return;const a=y(Math.max(v,0)),b=y(Math.min(v,0));
+  o+=`<rect x="${(i*gw+gw*.1+(same?0:k*bw)).toFixed(1)}" y="${a.toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${Math.max(1,b-a).toFixed(1)}" rx="2" fill="${colors[k]}"/>`}));
+ labels.forEach((l,i)=>{if(n<=12||i%5==4||i==0)o+=`<text x="${(i*gw+gw/2).toFixed(1)}" y="${H-5}" font-size="9" text-anchor="middle" fill="currentColor" opacity=".7">${l}</text>`});
+ return`<svg viewBox="0 0 ${W} ${H}" style="width:100%;color:var(--mut)">${o}</svg>`}
+const hbars=rows=>{const m=Math.max(1,...rows.map(r=>Math.abs(r[1])));return rows.map(([n,v,c])=>`<div class="hb"><div class="hl"><span>${n}</span><span>${eur(v)}</span></div><div class="ht"><i style="width:${Math.max(1,Math.abs(v)/m*100)}%;background:${c||BLUE}"></i></div></div>`).join("")||line("Noch nichts","")};
+const legend=l=>`<div class="leg">${l.map(([n,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`;
+const catRows=l=>Object.keys(CAT).filter(c=>CAT[c].t=="out").map(c=>[CAT[c].i+" "+CAT[c].n,sum(l,e=>e.c==c)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
+const posneg=a=>[a.map(v=>v>0?v:0),a.map(v=>v<0?v:0)];
+function chartView(){
+ const y=ym.slice(0,4),back=`<div class="card"><div class="row tap" data-v="${src}"><span>‹ Zurück zu ${{month:"Monat",year:"Jahr",save:"Sparen"}[src]}</span><span></span></div></div>`;
+ const byM=f=>MON.map((_,i)=>f(E.filter(e=>e.d.startsWith(y)&&+e.d.slice(5,7)==i+1)));
+ if(src=="month"){const l=E.filter(e=>e.d.startsWith(ym)),t=totals(l),dim=new Date(+y,+ym.slice(5),0).getDate(),
+  days=[...Array(dim)].map((_,i)=>sum(l,e=>+e.d.slice(8)==i+1&&CAT[e.c].t=="out"));
+  return head(mt())+back+`<h2>Einkäufe pro Tag</h2><div class="card">${bars(days.map((_,i)=>i+1),[days],[BLUE])}</div><h2>Nach Kategorie</h2><div class="card">${hbars(catRows(l))}</div><h2>Überblick</h2><div class="card">${hbars([["Einnahmen",t.inc,GREEN],["Einkäufe",t.shop,RED],["Fixkosten",t.fix,RED],["Sonst. Ausgaben",t.oth,RED]])}</div>`}
+ if(src=="year"){const l=E.filter(e=>e.d.startsWith(y)),inc=byM(x=>totals(x).inc),out=byM(x=>totals(x).out),r=byM(x=>totals(x).res);
+  return head(y)+back+`<h2>Einnahmen und Ausgaben pro Monat</h2><div class="card">${legend([["Einnahmen",GREEN],["Ausgaben",RED]])}${bars(MS,[inc,out],[GREEN,RED])}</div><h2>Ergebnis pro Monat</h2><div class="card">${bars(MS,posneg(r),[GREEN,RED],1)}</div><h2>Ausgaben nach Kategorie</h2><div class="card">${hbars(catRows(l))}</div>`}
+ const l=E.filter(e=>e.d.startsWith(y)),r=byM(x=>totals(x).res),inv=byM(x=>totals(x).inv);let c=0;const cum=inv.map(v=>c+=v),arts={};
+ l.filter(e=>e.c=="anlage").forEach(e=>{const k=esc(e.n||"Ohne Angabe");arts[k]=(arts[k]||0)+e.a});
+ return head(y)+back+`<h2>Erspartes pro Monat</h2><div class="card">${bars(MS,posneg(r),[GREEN,RED],1)}</div><h2>Anlagen pro Monat</h2><div class="card">${bars(MS,[inv],[BLUE])}</div><h2>Anlagen gesamt (aufsummiert)</h2><div class="card">${bars(MS,[cum],[BLUE])}</div><h2>Anlagen nach Art</h2><div class="card">${hbars(Object.entries(arts))}</div>`}
 let view="add",ym=now().slice(0,7),edit=null;
 const eur=c=>(c/100).toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2});
 const sum=(l,f)=>l.reduce((s,e)=>f(e)?s+e.a:s,0);
@@ -70,18 +102,18 @@ const catSums=l=>Object.keys(CAT).filter(c=>CAT[c].t=="out").map(c=>[c,sum(l,e=>
 function head(t){return`<div class="head"><button data-s="-1">‹</button><b>${t}</b><button data-s="1">›</button></div>`}
 function render(){
  const open=[...document.querySelectorAll("details[open]")].map(d=>d.dataset.d);
- document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==view));
+ document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==(view=="chart"?src:view)));
  let h="";
- if(view=="add"){const t=now();h=`<div class="card">${line("Heute ausgegeben",eur(sum(E,e=>e.d==t&&CAT[e.c].t=="out"))+" €")}${line("Einkäufe diesen Monat",eur(sum(E,e=>e.d.startsWith(t.slice(0,7))&&CAT[e.c].t=="out"))+" €")}</div>`;
+ if(view=="add"){const t=now();h=`<div class="card">${line("Heute ausgegeben",eur(sum(E,e=>e.d==t&&CAT[e.c].t=="out"))+" €")}${line("Einkäufe diesen Monat",eur(sum(E,e=>e.d.startsWith(t.slice(0,7))&&CAT[e.c].t=="out"))+" €")}${(()=>{const v=totals(E.filter(e=>e.d.startsWith(t.slice(0,7)))).res;return line("Monatssumme (Ergebnis)",`<b class="${v<100?"c-r":v<=50000?"c-o":"c-g"}">${eur(v)} €</b>`)})()}</div>`;
   GROUPS.forEach(([g,_,l])=>h+=`<h2>${g}</h2><div class="grid">${l.map(([id,i,n])=>`<button data-c="${id}"><span>${pic(id)}</span>${n}</button>`).join("")}</div>`)}
  if(view=="month"){const l=E.filter(e=>e.d.startsWith(ym)),t=totals(l);
-  h=head(MON[+ym.slice(5)-1]+" "+ym.slice(0,4));
+  h=head(mt())+CL("month");
   h+=`<div class="card">${line("Einnahmen",eur(t.inc))}${line("Einkäufe",eur(t.shop))}${line("Fixkosten",eur(t.fix))}${line("Sonst. Ausgaben",eur(t.oth))}${line("<b>Ergebnis</b>",res(t.res))}${line("Anlage",eur(t.inv))}${line("Ergebnis nach Anlage",res(t.res-t.inv))}</div>`;
   h+=`<h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div><h2>Tag für Tag (antippen · wischen → löscht)</h2>`;
   [...new Set(l.map(e=>e.d))].sort().reverse().forEach(d=>{const x=l.filter(e=>e.d==d);
    h+=`<details class="card" data-d="${d}"><summary><span>${d.slice(8)}.${d.slice(5,7)}.</span><b>${eur(sum(x,e=>CAT[e.c].t=="out"))}</b></summary>${x.map(e=>line(CAT[e.c].i+" "+CAT[e.c].n,(CAT[e.c].t=="in"?"+":"")+eur(e.a),`data-e="${e.id}" class="row tap"`).replace('class="row" ','')).join("")}</details>`})}
  if(view=="year"){const y=ym.slice(0,4),l=E.filter(e=>e.d.startsWith(y)),t=totals(l);
-  h=head(y)+`<div class="card"><table><tr><th>Monat</th><th>Einnahmen</th><th>Ausgaben</th><th>Ergebnis</th></tr>`;
+  h=head(y)+CL("year")+`<div class="card"><table><tr><th>Monat</th><th>Einnahmen</th><th>Ausgaben</th><th>Ergebnis</th></tr>`;
   MON.forEach((m,i)=>{const x=l.filter(e=>+e.d.slice(5,7)==i+1);if(x.length){const s=totals(x);h+=`<tr><td>${m}</td><td>${eur(s.inc)}</td><td>${eur(s.out)}</td><td>${res(s.res)}</td></tr>`}});
   h+=`<tr><th>Summe</th><th>${eur(t.inc)}</th><th>${eur(t.out)}</th><th>${res(t.res)}</th></tr></table></div><h2>Nach Kategorie</h2><div class="card">${catSums(l)}</div>`;
   const cols=Object.keys(CAT).filter(c=>CAT[c].t!="fix"&&l.some(e=>e.c==c));
@@ -89,16 +121,16 @@ function render(){
    h+=`<h2>Monate × Kategorien (seitlich schieben)</h2><div class="card"><table class="wide"><tr><th>Monat</th>${cols.map(c=>`<th>${CAT[c].n}</th>`).join("")}</tr>${MON.map((m,i)=>{const x=l.filter(e=>+e.d.slice(5,7)==i+1);return x.length?tr(m,x):""}).join("")}${tr("<b>Summe</b>",l)}</table></div>`}}
  if(view=="save"){const y=ym.slice(0,4),l=E.filter(e=>e.d.startsWith(y)),t=totals(l),q=t.inc?t.res/t.inc*100:0;
   const inv=l.filter(e=>e.c=="anlage").sort((a,b)=>a.d.localeCompare(b.d)),arts={};inv.forEach(e=>{const k=e.n||"Ohne Angabe";arts[k]=(arts[k]||0)+e.a});
-  h=head(y)+`<h2>Tatsächlich zur Verfügung</h2><div class="card">${line("Erspartes",res(t.res))}${line("− Anlagen",eur(t.inv))}${line("<b>Verfügbar</b>",res(t.res-t.inv))}</div>`;
+  h=head(y)+CL("save")+`<h2>Tatsächlich zur Verfügung</h2><div class="card">${line("Erspartes",res(t.res))}${line("− Anlagen",eur(t.inv))}${line("<b>Verfügbar</b>",res(t.res-t.inv))}</div>`;
   h+=`<h2>Sparquote</h2><div class="card">${line("Erspartes ÷ Einnahmen",`<b>${q.toLocaleString("de-AT",{maximumFractionDigits:1})} %</b>`)}</div>`;
   h+=`<h2>Gesamtsummen</h2><div class="card">${line("Einnahmen",eur(t.inc))}${line("Ausgaben",eur(t.out))}${line("Ergebnis",res(t.res))}</div>`;
   h+=`<h2>Anlagen (antippen · wischen → löscht)</h2><div class="card">${inv.map(e=>`<div class="row tap" data-e="${e.id}"><span>${e.d.slice(8)}.${e.d.slice(5,7)}. ${esc(e.n||"")}</span><span>${eur(e.a)}</span></div>`).join("")||line("Noch nichts","")}${line("<b>Summe</b>",eur(t.inv))}</div>`;
   if(inv.length)h+=`<h2>Nach Art</h2><div class="card">${Object.entries(arts).map(([k,v])=>line(esc(k),eur(v))).join("")}</div>`;
   h+=`<div class="btns"><button class="btn main" data-c="anlage">Anlage erfassen</button></div>`}
- if(view=="more")h=`<h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div><h2>Neue Kategorie</h2><div class="card" style="padding-bottom:12px"><input id="cn" placeholder="Name, z. B. Haustier" maxlength="30"><input id="ci" placeholder="Emoji, z. B. 🐶" maxlength="8"><select id="ct"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select><div class="btns"><button class="btn main" id="cadd">Anlegen</button></div></div>
-<h2>Kategorien löschen</h2><div class="card">${Object.keys(CAT).filter(id=>!FIXED.includes(id)&&!CFG.hidden.includes(id)).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" data-cdel="${id}">Löschen</button>`)).join("")}</div>
-${CFG.hidden.length?`<h2>Gelöschte mit alten Einträgen</h2><div class="card">${CFG.hidden.filter(id=>CAT[id]).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" style="color:var(--acc)" data-cres="${id}">Zurückholen</button>`)).join("")}</div>`:""}
-<h2>Bilder anpassen</h2><div class="card">${Object.keys(CAT).map(id=>line(`<span class="pi">${pic(id)} ${CAT[id].n}</span>`,`<label class="lnk">Bild wählen<input type="file" accept="image/*" data-img="${id}" hidden></label>${IMG[id]?` <button class="rm" data-rm="${id}">✕</button>`:""}`)).join("")}</div>`;
+ if(view=="chart")h=chartView();
+ if(view=="more")h=`<h2>Darstellung</h2><div class="card"><div class="seg">${[["auto","Automatisch"],["light","Hell"],["dark","Dunkel"]].map(([k,n])=>`<button data-th="${k}" class="${THEME==k?"on":""}">${n}</button>`).join("")}</div></div><h2>Daten</h2><div class="card">${line("Einträge",E.length)}</div><div class="btns"><button class="btn main" id="exp">Backup sichern</button></div><div class="btns"><label class="btn" style="text-align:center">Daten importieren<input id="imp" type="file" accept=".json,application/json" hidden></label></div>${sec("sec-new","Neue Kategorie",`<div style="padding-bottom:12px"><input id="cn" placeholder="Name, z. B. Haustier" maxlength="30"><input id="ci" placeholder="Emoji, z. B. 🐶" maxlength="8"><select id="ct"><option value="out">Ausgabe</option><option value="in">Einnahme</option></select><div class="btns"><button class="btn main" id="cadd">Anlegen</button></div></div>`)}
+${sec("sec-del","Kategorien löschen",Object.keys(CAT).filter(id=>!FIXED.includes(id)&&!CFG.hidden.includes(id)).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" data-cdel="${id}">Löschen</button>`)).join("")+(CFG.hidden.length?`<h2 style="margin-top:14px">Gelöschte mit alten Einträgen</h2>`+CFG.hidden.filter(id=>CAT[id]).map(id=>line(`${CAT[id].i} ${CAT[id].n}`,`<button class="rm" style="color:var(--acc)" data-cres="${id}">Zurückholen</button>`)).join(""):""))}
+${sec("sec-img","Bilder anpassen",Object.keys(CAT).map(id=>line(`<span class="pi">${pic(id)} ${CAT[id].n}</span>`,`<label class="lnk">Bild wählen<input type="file" accept="image/*" data-img="${id}" hidden></label>${IMG[id]?` <button class="rm" data-rm="${id}">✕</button>`:""}`)).join(""))}`;
  $("#view").innerHTML=h;open.forEach(d=>{const x=$(`details[data-d="${d}"]`);if(x)x.open=true})}
 function open_(cat,e){edit=e||null;$("#title").innerHTML=e?"Eintrag ändern":CAT[cat].i+" "+CAT[cat].n;
  $("#amt").value=e?eur(e.a).replace(/\./g,""):"";$("#date").value=e?e.d:now();
@@ -122,8 +154,10 @@ document.addEventListener("touchmove",ev=>{if(!sw)return;const t=ev.touches[0],d
 function endSwipe(cancel){if(!sw)return;const{r,dx,h}=sw;sw=null;if(h)swiped=Date.now();
  if(!cancel&&h&&dx>110){const e=E.find(x=>x.id==r.dataset.e);if(e)remove(e)}else{r.style.transform="";r.classList.remove("del")}}
 document.addEventListener("touchend",()=>endSwipe(false));document.addEventListener("touchcancel",()=>endSwipe(true));
-document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data-c],[data-s],[data-e],[data-rm],[data-cdel],[data-cres],#cadd,#exp");if(!b)return;
- if(b.id=="cadd"){const n=$("#cn").value.trim();if(!n){toast("Bitte Namen eingeben");return}
+document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data-c],[data-s],[data-e],[data-rm],[data-cdel],[data-cres],[data-th],[data-chart],#cadd,#exp");if(!b)return;
+ if(b.dataset.th){THEME=b.dataset.th;try{localStorage.setItem("al-theme",THEME)}catch(e){}applyTheme();render()}
+ else if(b.dataset.chart){src=b.dataset.chart;view="chart";render();scrollTo(0,0)}
+ else if(b.id=="cadd"){const n=$("#cn").value.trim();if(!n){toast("Bitte Namen eingeben");return}
   CFG.custom.push({id:"u-"+Date.now().toString(36),n,i:$("#ci").value.trim()||"🏷️",t:$("#ct").value});saveCfg();render();toast("Kategorie angelegt")}
  else if(b.dataset.cdel){const id=b.dataset.cdel,k=E.filter(e=>e.c==id).length;
   if(!confirm(k?`Kategorie löschen? Die ${k} Einträge bleiben in den Übersichten erhalten.`:"Kategorie löschen?"))return;
@@ -133,7 +167,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest("[data-v],[data
  else if(b.dataset.v){view=b.dataset.v;render();scrollTo(0,0)}
  else if(b.dataset.c)open_(b.dataset.c);
  else if(b.dataset.e){if(Date.now()-swiped<400)return;const e=E.find(x=>x.id==b.dataset.e);open_(e.c,e)}
- else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(view!="month")y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
+ else if(b.dataset.s){let[y,m]=ym.split("-").map(Number);if(!(view=="month"||view=="chart"&&src=="month"))y+=+b.dataset.s;else{m+=+b.dataset.s;if(m<1){m=12;y--}if(m>12){m=1;y++}}ym=y+"-"+String(m).padStart(2,"0");render()}
  else if(b.id=="exp"){const f=new File([JSON.stringify({version:1,entries:E,images:IMG,categories:CFG})],"hb-backup-"+now()+".json",{type:"application/json"});
   if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(()=>{});else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}});
 document.addEventListener("change",async ev=>{const id=ev.target.dataset.img;
@@ -149,7 +183,7 @@ $("#f").onsubmit=ev=>{ev.preventDefault();let s=$("#amt").value.trim();if(s.incl
 $("#cancel").onclick=close_;
 $("#del").onclick=()=>{if(confirm("Eintrag löschen?")){E=E.filter(e=>e!==edit);save();close_();render()}};
 let ms=null;
-document.addEventListener("touchstart",ev=>{const t=ev.touches[0];ms=view=="month"&&ev.touches.length==1&&ev.target.closest("#view")&&!ev.target.closest("[data-e]")?{x:t.clientX,y:t.clientY}:null},{passive:true});
+document.addEventListener("touchstart",ev=>{const t=ev.touches[0];ms=(view=="month"||view=="chart"&&src=="month")&&ev.touches.length==1&&ev.target.closest("#view")&&!ev.target.closest("[data-e]")?{x:t.clientX,y:t.clientY}:null},{passive:true});
 document.addEventListener("touchend",ev=>{if(!ms)return;const t=ev.changedTouches[0],dx=t.clientX-ms.x,dy=t.clientY-ms.y;ms=null;
  if(Math.abs(dx)<70||Math.abs(dx)<2*Math.abs(dy))return;let[y,m]=ym.split("-").map(Number);m+=dx<0?1:-1;if(m<1){m=12;y--}if(m>12){m=1;y++}ym=y+"-"+String(m).padStart(2,"0");render()});
 navigator.storage?.persist?.();if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
